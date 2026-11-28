@@ -64,10 +64,23 @@ function draftUji(over) {
   };
 }
 
+function postgrestSah(rawUrl) {
+  const u = new URL(rawUrl);
+  const cadangan = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns', 'and', 'or', 'not']);
+  for (const [k, v] of u.searchParams.entries()) {
+    if (cadangan.has(k)) continue;
+    if (!/^(not\.)?(eq|neq|gt|gte|lt|lte|like|ilike|match|imatch|is|in|cs|cd|ov|sl|sr|nxr|nxl|adj|fts|plfts|phfts|wfts)\./.test(v)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function buatBrowser(opsi) {
   const o = opsi || {};
-  const catat = { get: 0, patch: [], tulis: [] };
+  const catat = { get: 0, rsvpUrl: '', patch: [], tulis: [] };
   const row = o.draft || draftUji();
+  const rsvpRows = o.rsvpRows || [];
   const dom = new JSDOM(read('master.html'), {
     runScripts: 'dangerously',
     url: 'https://asproject.my.id/master.html?slug=' + SLUG_UJI + '&k=' + encodeURIComponent(KEY_UJI),
@@ -78,6 +91,9 @@ function buatBrowser(opsi) {
       w.fetch = function (u, opsi2) {
         const url = String(u);
         const met = String((opsi2 && opsi2.method) || 'GET').toUpperCase();
+        if (url.includes('/rest/v1/') && !postgrestSah(url)) {
+          return Promise.resolve({ ok: false, status: 400, json: async () => ({ code: 'PGRST100', message: 'failed to parse filter' }) });
+        }
         if (met !== 'GET') {
           catat.patch.push({ url, method: met, body: (opsi2 && opsi2.body) ? JSON.parse(String(opsi2.body)) : null });
           if (o.patchGagal) return Promise.resolve({ ok: false, status: 403, json: async () => ({}) });
@@ -86,7 +102,7 @@ function buatBrowser(opsi) {
         }
         if (url.includes('invitation_drafts')) { catat.get++; return Promise.resolve({ ok: true, json: async () => ([row]) }); }
         if (url.includes('rest/v1/checkin')) return Promise.resolve({ ok: true, json: async () => ([]) });
-        if (url.includes('rest/v1/rsvp')) return Promise.resolve({ ok: true, json: async () => ([]) });
+        if (url.includes('rest/v1/rsvp')) { catat.rsvpUrl = url; return Promise.resolve({ ok: true, json: async () => rsvpRows }); }
         return Promise.reject(new Error('offline-uji'));
       };
       try { w.eval(read('assets/button-help.js')); } catch (e) {}
@@ -251,6 +267,23 @@ t('Editor: tombol kembalikan memulihkan isi kotak', isiKotak().value === TAMU[0]
     t('Demo: perubahan hanya di pratinjau + pesan jelas', /Demo/.test(dem.window.document.getElementById('toast').textContent), dem.window.document.getElementById('toast').textContent);
     t('Demo: mode & daftar tamu tetap berubah di layar', dem.window.eval('linkMode()') === 'personal' && dem.window.eval('GS.length') === 1);
     dem.window.close();
+  }
+
+  /* ================= 7b) Live RSVP dari PostgREST (&order=updated_at.desc) ================= */
+  {
+    const R = buatBrowser({
+      rsvpRows: [
+        { guest: TAMU[0], status: 'hadir', updated_at: '2026-11-12T06:32:09Z' },
+        { guest: TAMU[1], status: 'ragu', updated_at: '2026-11-11T04:00:00Z' },
+      ],
+    });
+    await sleep(700);
+    t('Live RSVP: URL memakai order=updated_at.desc (bukan filter palsu updated_at=desc)',
+      R.catat.rsvpUrl.includes('order=updated_at.desc') && !R.catat.rsvpUrl.includes('&updated_at=desc'), R.catat.rsvpUrl);
+    t('Live RSVP: baris RSVP masuk ke statistik & badge tamu',
+      R.w.eval('RSROWS.length') === 2 && /Live RSVP\s*•\s*2\/2/.test(R.D.body.textContent)
+      && /✓ Hadir/.test(R.D.body.textContent) && /\? Belum Pasti/.test(R.D.body.textContent));
+    R.dom.window.close();
   }
 
   /* ================= 8) Kontrak statis ================= */

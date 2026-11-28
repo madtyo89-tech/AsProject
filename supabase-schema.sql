@@ -23,9 +23,10 @@ create policy "public can read drafts" on public.invitation_drafts for select us
 create policy "public can insert drafts" on public.invitation_drafts for insert with check (true);
 create policy "public can update drafts" on public.invitation_drafts for update using (true) with check (true);
 
--- Bucket music (aman dijalankan ulang)
-insert into storage.buckets (id,name,public) values ('music','music',true)
-on conflict (id) do update set public=true;
+-- Bucket music (aman dijalankan ulang; batas 15 MB selaras dengan Studio)
+insert into storage.buckets (id,name,public,file_size_limit)
+values ('music','music',true,15728640)
+on conflict (id) do update set public=true, file_size_limit=15728640;
 
 -- ============================================================
 -- BAGIAN 2 — Policy upload storage
