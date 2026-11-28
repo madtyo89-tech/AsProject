@@ -662,9 +662,10 @@ def cek_alur_master():
     ok = "MK!==(d.masterKey||'')" in m and "master.html?slug=" in m
     lapor("ok" if ok else "masalah",
           "master.html: akses privat — link ditolak bila kunci ?k tidak cocok")
-    ok = "/rest/v1/rsvp?slug=eq." in m and "invitation_drafts?slug=eq." in m
+    ok = ("/rest/v1/rsvp?slug=eq." in m and "invitation_drafts?slug=eq." in m
+          and "&order=updated_at.desc" in m and "&updated_at=desc" not in m)
     lapor("ok" if ok else "masalah",
-          "master.html: membaca RSVP tamu + menyimpan edit info bank (PATCH draft)")
+          "master.html: membaca RSVP tamu (&order=updated_at.desc) + menyimpan edit info bank (PATCH draft)")
     ok = "?to='+encodeURIComponent(g)" in m and "shareWa" in m and "guestLink" in m
     lapor("ok" if ok else "masalah",
           "master.html: link personal per tamu (?to=Nama) + share WhatsApp + salin link")
